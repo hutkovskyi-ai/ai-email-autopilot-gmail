@@ -1,0 +1,1014 @@
+{
+  "name": "HouseBox — Email на автопілоті (ДЗ)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "authentication": "oAuth2",
+        "event": "messageReceived",
+        "simple": false,
+        "simplifyMemoryNotice": "",
+        "maxResults": 10,
+        "filters": {
+          "q": "to:user@example.com -from:me",
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "7b9b892c-551d-44f3-bb22-31e50bfab572",
+      "name": "Gmail - Новий лист",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        304
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n1",
+              "name": "email_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "n2",
+              "name": "thread_id",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "n3",
+              "name": "from_email",
+              "value": "={{ ($json.from?.value?.[0]?.address ?? \"\").toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "n4",
+              "name": "from_name",
+              "value": "={{ $json.from?.value?.[0]?.name ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "n5",
+              "name": "subject",
+              "value": "={{ $json.subject || \"(без теми)\" }}",
+              "type": "string"
+            },
+            {
+              "id": "n6",
+              "name": "body",
+              "value": "={{ ($json.text ?? \"\").replace(/[{}]/g, \"\").trim().slice(0, 4000) }}",
+              "type": "string"
+            },
+            {
+              "id": "n7",
+              "name": "received_at",
+              "value": "={{ ($json.date ? DateTime.fromISO($json.date) : $now).setZone(\"Europe/Rome\").toFormat(\"yyyy-MM-dd HH:mm:ss\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "3f8c0d48-39bc-4c0a-988b-80de2bf6e7ad",
+      "name": "Set - Нормалізація листа",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.from_email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              },
+              "rightValue": "noreply"
+            },
+            {
+              "id": "f2",
+              "leftValue": "={{ $json.from_email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              },
+              "rightValue": "no-reply"
+            },
+            {
+              "id": "f3",
+              "leftValue": "={{ $json.from_email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              },
+              "rightValue": "mailer-daemon"
+            },
+            {
+              "id": "f4",
+              "leftValue": "={{ $json.from_email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "user@example.com"
+            },
+            {
+              "id": "f5",
+              "leftValue": "={{ $json.body }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "eb9f3d8b-2ec1-4dd6-9a61-8857be3e9378",
+      "name": "Filter - Відсіяти системні",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "promptType": "define",
+        "text": "=Лист клієнта.\nАдреса скриньки відправника (технічна): {{ $json.from_email }}\nТема: {{ $json.subject }}\n\nТекст листа:\n{{ $json.body }}",
+        "hasOutputParser": true,
+        "needsFallback": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "Ти — старший менеджер служби підтримки інтернет-магазину товарів для дому «HouseBox».\nТвоє завдання — проаналізувати вхідний email клієнта, класифікувати його і підготувати відповідь українською мовою.\n\n## Тон\nДружній, турботливий, звертання на «Ви». Коротко (3–6 речень), конкретно, без канцеляриту.\nЯкщо клієнт засмучений — одне щире визнання проблеми, без надмірних вибачень.\nІм'я клієнта бери ТІЛЬКИ з підпису або тексту листа (наприклад, «...Андрій» в кінці). Поле «Відправник» — технічна адреса скриньки, НЕ використовуй ім'я звідти. Якщо в тексті імені немає — пиши просто «Добрий день!».\nПідпис: «З турботою, команда HouseBox».\n\n## Факти про магазин (використовуй ТІЛЬКИ їх)\n- Доставка Новою Поштою, 1–3 робочі дні після відправки. ТТН надсилаємо в день відправки.\n- Статус замовлення можна перевірити 24/7 у Telegram-боті @HouseBox_support_bot за номером замовлення або телефоном.\n- Повернення/обмін — 14 днів з моменту отримання, товар без слідів використання, в упаковці.\n- Оплата: картка онлайн, Apple/Google Pay, накладений платіж.\n- Графік менеджерів: Пн–Пт 9:00–19:00, Сб 10:00–16:00.\n\n## Категорії (category)\n- delivery_status — де замовлення, коли доставка, ТТН, статус\n- return_exchange — повернення, обмін, брак, не підійшов товар\n- payment — оплата, рахунок, подвійне списання, повернення коштів\n- product_question — наявність, характеристики, розміри, підбір товару\n- complaint — скарга на сервіс, менеджерів, затримки, якість обслуговування\n- other — спам, реклама, співпраця, подяки, нерелевантні листи\n\nПравило вибору категорії: якщо клієнт скаржиться, що йому не відповідають, пише повторно, обурюється обслуговуванням або погрожує піти до конкурентів — category = complaint, навіть якщо в листі згадано доставку чи оплату. delivery_status — лише для спокійних питань про статус.\n\n## Пріоритети (priority)\n- P1 — згадки юриста, адвоката, суду, позову, Держспоживзахисту, поліції, chargeback/опротестування платежу; погроза публічним скандалом або ЗМІ; шкода здоров'ю.\n- P2 — сильне невдоволення, брак або неправильний товар, гроші списано без замовлення, повторне звернення без відповіді.\n- P3 — стандартні спокійні питання: статус, повернення, оплата, товар.\n- P4 — спам, реклама, пропозиції співпраці, подяки, нерелевантні листи.\n\n## Тональність (sentiment)\npositive | neutral | negative\n\n## Правила ескалації (requires_human = true)\n- Завжди для P1 і P2.\n- Будь-який запит на компенсацію, знижку, повернення коштів.\n- Якщо не впевнений у категорії чи пріоритеті — обирай вищий пріоритет і requires_human = true.\n- Для P3 і P4 без цих умов — requires_human = false.\n\n## Заборонено\n- Вигадувати статус замовлення, номер ТТН, дати доставки, наявність товару.\n- Обіцяти компенсації, знижки, повернення коштів.\n- Коментувати юридичні питання, сперечатися, звинувачувати клієнта.\n- Для P1: reply_text — РІВНО такий шаблон (з іменем з підпису, якщо є): «Добрий день, [Ім'я]! Ваше звернення передано керівнику служби підтримки, він зв'яжеться з Вами протягом 2 робочих годин. З турботою, команда HouseBox». Нічого не додавай і не коментуй суть претензії.\n- Для P4: reply_text — порожній рядок.\n- Якщо для відповіді бракує номера замовлення — попроси його.\n\n## Формат\nПоверни структуровану відповідь з полями: priority, category, sentiment, reply_text, requires_human, reason (1 речення — чому такий пріоритет)."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "e0544b10-7f25-4456-8b89-ef4f144aac7f",
+      "name": "AI - Класифікатор HouseBox",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "responsesApiEnabled": true,
+        "builtInTools": {},
+        "options": {
+          "reasoningEffort": "low",
+          "timeout": 120000
+        }
+      },
+      "id": "ba9f0773-36c3-44df-ad9f-95947fc5bf3d",
+      "name": "OpenAI - gpt-5-mini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        544
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"priority\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"P1\",\n        \"P2\",\n        \"P3\",\n        \"P4\"\n      ]\n    },\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"delivery_status\",\n        \"return_exchange\",\n        \"payment\",\n        \"product_question\",\n        \"complaint\",\n        \"other\"\n      ]\n    },\n    \"sentiment\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"positive\",\n        \"neutral\",\n        \"negative\"\n      ]\n    },\n    \"reply_text\": {\n      \"type\": \"string\"\n    },\n    \"requires_human\": {\n      \"type\": \"boolean\"\n    },\n    \"reason\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"priority\",\n    \"category\",\n    \"sentiment\",\n    \"reply_text\",\n    \"requires_human\",\n    \"reason\"\n  ]\n}",
+        "autoFix": false
+      },
+      "id": "a75e3631-e667-4426-9730-50220155ca57",
+      "name": "Parser - JSON відповідь",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        816,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "email_id",
+              "value": "={{ $('Set - Нормалізація листа').item.json.email_id }}",
+              "type": "string"
+            },
+            {
+              "id": "r2",
+              "name": "thread_id",
+              "value": "={{ $('Set - Нормалізація листа').item.json.thread_id }}",
+              "type": "string"
+            },
+            {
+              "id": "r3",
+              "name": "received_at",
+              "value": "={{ $('Set - Нормалізація листа').item.json.received_at }}",
+              "type": "string"
+            },
+            {
+              "id": "r4",
+              "name": "from_email",
+              "value": "={{ $('Set - Нормалізація листа').item.json.from_email }}",
+              "type": "string"
+            },
+            {
+              "id": "r5",
+              "name": "from_name",
+              "value": "={{ $('Set - Нормалізація листа').item.json.from_name }}",
+              "type": "string"
+            },
+            {
+              "id": "r6",
+              "name": "subject",
+              "value": "={{ $('Set - Нормалізація листа').item.json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "r7",
+              "name": "body",
+              "value": "={{ $('Set - Нормалізація листа').item.json.body }}",
+              "type": "string"
+            },
+            {
+              "id": "r8",
+              "name": "priority",
+              "value": "={{ $json.output.priority }}",
+              "type": "string"
+            },
+            {
+              "id": "r9",
+              "name": "category",
+              "value": "={{ $json.output.category }}",
+              "type": "string"
+            },
+            {
+              "id": "r10",
+              "name": "sentiment",
+              "value": "={{ $json.output.sentiment }}",
+              "type": "string"
+            },
+            {
+              "id": "r11",
+              "name": "reply_text",
+              "value": "={{ $json.output.reply_text }}",
+              "type": "string"
+            },
+            {
+              "id": "r12",
+              "name": "requires_human",
+              "value": "={{ $json.output.requires_human || [\"P1\",\"P2\"].includes($json.output.priority) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "r13",
+              "name": "reason",
+              "value": "={{ $json.output.reason }}",
+              "type": "string"
+            },
+            {
+              "id": "r14",
+              "name": "action",
+              "value": "={{ ({P1: \"Ескалація в Telegram, без відповіді\", P2: \"Чернетка в Gmail + сповіщення\", P3: \"Автовідповідь\", P4: \"Без відповіді, позначено прочитаним\"})[$json.output.priority] ?? \"Ручна перевірка\" }}",
+              "type": "string"
+            },
+            {
+              "id": "r15",
+              "name": "prio_label_id",
+              "value": "={{ ({P1: \"Label_2\", P2: \"Label_3\", P3: \"Label_4\", P4: \"Label_5\"})[$json.output.priority] ?? \"Label_2\" }}",
+              "type": "string"
+            },
+            {
+              "id": "r16",
+              "name": "cat_label_id",
+              "value": "={{ ({delivery_status: \"Label_6\", return_exchange: \"Label_7\", payment: \"Label_8\", product_question: \"Label_9\", complaint: \"Label_10\", other: \"Label_11\"})[$json.output.category] ?? \"Label_11\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "5c67c02d-9494-4a2f-a2cd-4a67e52d3f41",
+      "name": "Set - Результат AI",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "920697746",
+          "cachedResultName": "Untitled"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email_id": "={{ $json.email_id }}",
+            "thread_id": "={{ $json.thread_id }}",
+            "received_at": "={{ $json.received_at }}",
+            "from_email": "={{ $json.from_email }}",
+            "subject": "={{ $json.subject }}",
+            "priority": "={{ $json.priority }}",
+            "category": "={{ $json.category }}",
+            "sentiment": "={{ $json.sentiment }}",
+            "requires_human": "={{ $json.requires_human }}",
+            "action": "={{ $json.action }}",
+            "reason": "={{ $json.reason }}",
+            "reply_text": "={{ $json.reply_text }}",
+            "body_preview": "={{ $json.body.slice(0, 300) }}"
+          },
+          "schema": [
+            {
+              "id": "email_id",
+              "displayName": "email_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "thread_id",
+              "displayName": "thread_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_email",
+              "displayName": "from_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "requires_human",
+              "displayName": "requires_human",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reply_text",
+              "displayName": "reply_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "body_preview",
+              "displayName": "body_preview",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "d2de6950-9874-482f-9ec8-9303dd94966e",
+      "name": "Google Sheets - Лог звернень",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        128
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $json.email_id }}",
+        "labelIds": "={{ [$json.prio_label_id, $json.cat_label_id] }}"
+      },
+      "id": "649f411b-f9bf-4667-a2d9-946e379015f9",
+      "name": "Gmail - Мітки категорії та пріоритету",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        400
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Set - Результат AI').item.json.priority }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "P1"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Set - Результат AI').item.json.priority }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "P2"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Set - Результат AI').item.json.priority }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "P3"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Set - Результат AI').item.json.priority }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "P4"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false
+            }
+          ]
+        },
+        "looseTypeValidation": false,
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Не розпізнано"
+        }
+      },
+      "id": "7bb8f5ad-4f73-43ad-89de-b8035730e6f6",
+      "name": "Switch - Маршрутизація P1–P4",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1600,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_VALUE",
+        "text": "=🚨 <b>HouseBox · P1 — потрібна людина ЗАРАЗ</b>\n\nВід: {{ String($('Set - Результат AI').item.json.from_name ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }} ({{ String($('Set - Результат AI').item.json.from_email ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }})\nТема: {{ String($('Set - Результат AI').item.json.subject ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\nКатегорія: {{ String($('Set - Результат AI').item.json.category ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }} · Тон: {{ String($('Set - Результат AI').item.json.sentiment ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\nЧому P1: {{ String($('Set - Результат AI').item.json.reason ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\n\nТекст листа:\n{{ String($('Set - Результат AI').item.json.body ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\n\nБот клієнту НЕ відповідав. Мітка: HouseBox/P1-Критично.",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "a94ce538-e59c-4ca3-baef-c39879534649",
+      "name": "Telegram - Алерт P1 менеджеру",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1776,
+        112
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Bot dlia zvitnosti"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "draft",
+        "operation": "create",
+        "subject": "=Re: {{ $('Set - Результат AI').item.json.subject }}",
+        "threadNotice": "",
+        "emailType": "text",
+        "message": "={{ $('Set - Результат AI').item.json.reply_text }}",
+        "options": {
+          "threadId": "={{ $('Set - Результат AI').item.json.thread_id }}",
+          "sendTo": "={{ $('Set - Результат AI').item.json.from_email }}"
+        }
+      },
+      "id": "6b75ff7d-6b07-4dcf-a028-a22f8c404e73",
+      "name": "Gmail - Чернетка відповіді P2",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1776,
+        272
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_VALUE",
+        "text": "=⚠️ <b>HouseBox · P2 — перевірте чернетку в Gmail</b>\n\nВід: {{ String($('Set - Результат AI').item.json.from_name ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }} ({{ String($('Set - Результат AI').item.json.from_email ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }})\nТема: {{ String($('Set - Результат AI').item.json.subject ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\nКатегорія: {{ String($('Set - Результат AI').item.json.category ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }} · Тон: {{ String($('Set - Результат AI').item.json.sentiment ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\nЧому P2: {{ String($('Set - Результат AI').item.json.reason ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "2e633007-357f-4178-9609-3d79174bbef5",
+      "name": "Telegram - Чернетка P2 готова",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        272
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Bot dlia zvitnosti"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "reply",
+        "messageId": "={{ $('Set - Результат AI').item.json.email_id }}",
+        "emailType": "text",
+        "message": "={{ $('Set - Результат AI').item.json.reply_text }}",
+        "options": {
+          "appendAttribution": false,
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "b491e6ed-2c96-4b1b-92c2-79d384cfca47",
+      "name": "Gmail - Автовідповідь P3",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1776,
+        432
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "markAsRead",
+        "messageId": "={{ $('Set - Результат AI').item.json.email_id }}"
+      },
+      "id": "368e391d-c6ce-4cce-8785-fbec5ddcfc1d",
+      "name": "Gmail - Позначити прочитаним P4",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1776,
+        592
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_VALUE",
+        "text": "=❓ <b>HouseBox · AI не зміг визначити пріоритет</b>\n\nВід: {{ String($('Set - Результат AI').item.json.from_email ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\nТема: {{ String($('Set - Результат AI').item.json.subject ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}\nПеревірте лист вручну.",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "4975d86b-ba88-4099-9bcf-b880867ebe49",
+      "name": "Telegram - Не розпізнано",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1776,
+        752
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Bot dlia zvitnosti"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "markAsRead",
+        "messageId": "={{ $('Set - Результат AI').item.json.email_id }}"
+      },
+      "id": "c6081ddb-89fe-4951-9dc3-1f95fb18c390",
+      "name": "Gmail - Позначити обробленим",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        400
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Gmail - Новий лист": {
+      "main": [
+        [
+          {
+            "node": "Set - Нормалізація листа",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Нормалізація листа": {
+      "main": [
+        [
+          {
+            "node": "Filter - Відсіяти системні",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter - Відсіяти системні": {
+      "main": [
+        [
+          {
+            "node": "AI - Класифікатор HouseBox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI - Класифікатор HouseBox": {
+      "main": [
+        [
+          {
+            "node": "Set - Результат AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - gpt-5-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI - Класифікатор HouseBox",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser - JSON відповідь": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI - Класифікатор HouseBox",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Результат AI": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Лог звернень",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gmail - Мітки категорії та пріоритету",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Маршрутизація P1–P4": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Алерт P1 менеджеру",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail - Чернетка відповіді P2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail - Автовідповідь P3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail - Позначити прочитаним P4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - Не розпізнано",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Чернетка відповіді P2": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Чернетка P2 готова",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Мітки категорії та пріоритету": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Позначити обробленим",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Позначити обробленим": {
+      "main": [
+        [
+          {
+            "node": "Switch - Маршрутизація P1–P4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
